@@ -86,7 +86,7 @@ int musicbrainz_search(Memory *chunk, char *artist, char *title)
       return 1;
     }
 
-    printf("Got JSON size of %ld\n", chunk->size);
+    //printf("Got JSON size of %ld\n", chunk->size);
 
     curl_free(encoded_artist);
     curl_free(encoded_title);
@@ -148,7 +148,7 @@ int get_album_info_by_id(Memory *chunk, char *id)
       return 1;
     }
 
-    printf("Got JSON size of %ld\n", chunk->size);
+    //printf("Got JSON size of %ld\n", chunk->size);
 
     curl_free(encoded_id);
     curl_easy_cleanup(curl);

@@ -1,10 +1,9 @@
 #ifndef JSON_H
 #define JSON_H
 
+#include "./musicbrainz.h"
 #include <cjson/cJSON.h>
 #include "tag_c.h"
-
-#include "./musicbrainz.h"
 
 extern cJSON *album_json;
 
@@ -20,6 +19,8 @@ int get_tags_from_release(Memory *chunk, int release_num);
 void get_artist_mbid(cJSON *artists, char all_artists[512]);
 
 int parse_json(Memory *chunk); 
-int tag_file(TagLib_File *file, TagLib_Tag *tag);
+
+void print_tracklist_and_files(cJSON *tracks);
+int tag_files();
 
 #endif

@@ -28,8 +28,6 @@ char* get_json_property_string(cJSON *json, char* prop_name) {
 void strconvert(char *str) {
   for(int i = 0; str[i]; i++){
     str[i] = tolower(str[i]);
-    if (str[i] == ',')
-      str[i] = ' ';
   }
 }
 
@@ -42,27 +40,41 @@ void strconvertgenre(char *str) {
   }
 }
 
-float str_deep_match(char *file_name, char *track_name) {
-  size_t match = 0;
-  size_t streak = 0;
-  size_t track_len = strlen(track_name);
-  //printf("\nMatching: %s file with %s track\n", file_name, track_name);
-  for (int i = 0; file_name[i]; ++i) {
-    //printf("Tried a match at '%c' pos %d with track_name '%c' at streak %ld\n", file_name[i], i, track_name[streak], streak);
-    if (file_name[i] == track_name[streak]) {
-      //printf("Hit!\n");
-      ++streak;
-      if (streak >= match)
-	match = streak;
-    } else {
-      streak = 0;
-    }
-  }
-  float percent = (float)match / (float)track_len;
-  printf("\nmatch is:%f%%\n", percent * 100);
-  return percent;
+int min(int a, int b) {
+  return a > b ? b : a;
 }
 
+int levenshteinTwoMatrixRows(const char* str1, const char* str2)
+{
+  int m = strlen(str1);
+  int n = strlen(str2);
+
+  int prevRow[n + 1];
+  int currRow[n + 1];
+
+  for (int j = 0; j <= n; j++) {
+    prevRow[j] = j;
+  }
+
+  for (int i = 1; i <= m; i++) {
+    currRow[0] = i;
+
+    for (int j = 1; j <= n; j++) {
+      if (str1[i - 1] == str2[j - 1]) {
+	currRow[j] = prevRow[j - 1];
+      }
+      else {
+	currRow[j] = 1 + min( currRow[j - 1], min(prevRow[j], prevRow[j - 1]));
+      }
+    }
+
+    for (int k = 0; k <= n; ++k) {
+      prevRow[k] = currRow[k];
+    }
+  }
+
+  return currRow[n];
+}
 
 void get_artist_credits(cJSON *artists, char all_artists[256], bool split_by_semicolon) {
   strcpy(all_artists, "");
@@ -150,14 +162,14 @@ int parse_json(Memory *chunk) {
 
       cJSON_ArrayForEach(release, releases) {
 	got_a_release = true;
-	printf("%ld)\n", amt);
+	printf(COLOR_CYAN "%ld)\n" COLOR_RESET, amt);
         cJSON *title = cJSON_GetObjectItemCaseSensitive(release, "title");
 
         if (cJSON_IsString(title)) {
-	  printf("  Title: %s\n", title->valuestring);
+	  printf(COLOR_GREEN "  Title:" COLOR_RESET " %s\n", title->valuestring);
         }
 
-	printf("  Artist(s): ");
+	printf(COLOR_GREEN "  Artist(s): " COLOR_RESET);
 	cJSON *artists = cJSON_GetObjectItemCaseSensitive(release, "artist-credit");
 	char all_artists[256];
 	get_artist_credits(artists, all_artists, false);
@@ -166,13 +178,13 @@ int parse_json(Memory *chunk) {
         cJSON *score = cJSON_GetObjectItemCaseSensitive(release, "score");
 
         if (cJSON_IsNumber(score)) {
-	  printf("  Match: %d%%\n", score->valueint);
+	  printf(COLOR_GREEN "  Match:%s %d%%\n" COLOR_RESET, score->valueint > 50 ? COLOR_YELLOW : COLOR_RED, score->valueint);
         }
 
         cJSON *id = cJSON_GetObjectItemCaseSensitive(release, "id");
 
         if (cJSON_IsString(id)) {
-	  printf("  ID: %s\n", id->valuestring);
+	  printf(COLOR_GREEN "  ID:" COLOR_BLUE " %s\n" COLOR_RESET, id->valuestring);
         }
 	++amt;
       }
@@ -181,147 +193,202 @@ int parse_json(Memory *chunk) {
     if (!got_a_release) {
       printf("No results found!\n");
     }
-    printf("What to do? ");
+    printf(COLOR_PURPLE "What to do?\n" COLOR_RESET);
     if (got_a_release)
-      printf("Type entry number to select. (Default: 1)\n");
+      printf("Selection # (Default: " COLOR_CYAN "1" COLOR_RESET "), ");
 
     return result_options_select();
 }
 
-int tag_file(TagLib_File *file, TagLib_Tag *tag) {
-    //taglib_tag_set_artist(tag, "Hell Razah");
+void print_tracklist_and_files(cJSON *tracks) {
+  cJSON *track = NULL;
+  cJSON_ArrayForEach(track, tracks) {
+    int number = get_json_property_int(track, "position");
+    printf(COLOR_CYAN"  %02d. "COLOR_RESET, number);
+
+    char *title_str = strdup(get_json_property_string(track, "title"));
+    printf(COLOR_GREEN"%s"COLOR_RESET, title_str);
+
+    bool got_match = false;
+    for (size_t i = 0; i < files.size; ++i) {
+      if (files.items[i].track != track)
+	continue;
+
+      char* track_file = strrchr(strdup(files.items[i].filename), '/');
+      if (got_match) {
+	for (size_t j = 0; j < strlen(title_str) + 6; ++j)
+	  printf(" ");
+      } 
+      printf(" ->"COLOR_YELLOW"%s "COLOR_BLUE"("COLOR_RESET, track_file);
+      strconvert(title_str);
+      strconvert(track_file);
+
+      int changes = levenshteinTwoMatrixRows(title_str, track_file);
+      int max = strlen(title_str) > strlen(track_file) ? strlen(title_str) : strlen(track_file);
+      float match_percent = ((float)(max - changes) / (float)max) * 100;
+      printf("%s%f%%"COLOR_BLUE" match)\n"COLOR_RESET, match_percent >= 33 ? COLOR_GREEN : COLOR_RED, match_percent);
+      got_match = true;
+    }
+    free(title_str);
+    if (got_match)
+      continue;
+    printf(" -> "COLOR_RED"MISSING MATCH!\n"COLOR_RESET);
+  }
+}
+
+int tag_files() {
     cJSON *medias = cJSON_GetObjectItemCaseSensitive(album_json, "media");
+
     if (!cJSON_IsArray(medias))
-    return 1;
+      return 1;
 
-    cJSON *media = NULL;
+    cJSON *tracks = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(medias, 0), "tracks");
 
-    char *track_file = taglib_tag_title(tag);
-    if (strlen(track_file) < 1 || strcmp(track_file, "") == 0 ||  strcmp(track_file, " ") == 0)
-    track_file = strdup(filename);
-    strconvert(track_file);
-    printf("Track title is : %s\n", track_file);
-    sleep(2);
+    for (size_t i = 0; i < files.size; ++i) {
+      TagLib_Tag *tag = taglib_file_tag(files.items[i].file);
 
-    cJSON *match_track = NULL;
-    float highest_match = 0;
+      char *track_file = taglib_tag_title(tag);
+      if (strlen(track_file) < 1 || strcmp(track_file, "") == 0 ||  strcmp(track_file, " ") == 0) {
+	track_file = strrchr(strdup(files.items[i].filename), '/');
+      }
+      strconvert(track_file);
+      //printf("Track title is : %s\n", track_file);
 
-    cJSON_ArrayForEach(media, medias) {
-	cJSON *tracks = cJSON_GetObjectItemCaseSensitive(media, "tracks");
-	cJSON *track = NULL;
-	if (cJSON_IsArray(tracks)) {
-	    cJSON_ArrayForEach(track, tracks) {
-		int number = get_json_property_int(track, "position");
-		printf("  %d. ", number);
+      float highest_match = 0;
 
-		char *title_str = strdup(get_json_property_string(track, "title"));
-		printf("%s", title_str);
-		strconvert(title_str);
+      cJSON *track = NULL;
+      if (!cJSON_IsArray(tracks)) {
+	fprintf(stderr, "No tracks array\n.");
+	return 1;
+      }
+      cJSON_ArrayForEach(track, tracks) {
+	char *title_str = strdup(get_json_property_string(track, "title"));
+	strconvert(title_str);
 
-		float match_percent = strcmp(title_str, track_file) == 0 ? 100.0 : str_deep_match(track_file, title_str);
+	float match_percent = 0;
+	if (strcmp(title_str, track_file) == 0)
+	  match_percent = 1.0;
 
-		if (highest_match < match_percent) {
-		    highest_match = match_percent;
-		    match_track = track;
-		}
-		free(title_str);
-		printf("\n");
-		if (match_percent >= 1)
-		goto end2;
-	    }
+	if (match_percent < 1.0) {
+	  int changes = levenshteinTwoMatrixRows(title_str, track_file);
+	  //printf("\nTook %d levenshtein changes\n", changes);
+	  int max = strlen(title_str) > strlen(track_file) ? strlen(title_str) : strlen(track_file);
+	  match_percent = (float)(max - changes) / (float)max;
+	  //printf("largest is %d big, percent comes to %f", max, match_percent);
 	}
+
+	if (highest_match < match_percent) {
+	  highest_match = match_percent;
+	  files.items[i].track = track;
+	}
+	free(title_str);
+	//printf("\n");
+	if (match_percent >= 1) {
+	  free(track_file);
+	  break;
+	}
+      }
     }
 
-    free(track_file);
+    cJSON *track = NULL;
+    size_t track_count = 0;
+    cJSON_ArrayForEach(track, tracks) {
+      ++track_count;
+    }
+    print_tracklist_and_files(tracks);
 
-end2:
-    if (match_track != NULL) {
-	taglib_property_set(file, "title", get_json_property_string(match_track, "title"));
+    printf(COLOR_PURPLE "What to do?\n" COLOR_RESET);
+    int options_select_result = tracklist_options_select(tracks, track_count);
+    while (options_select_result != 0) {
+      if (options_select_result == 1)
+	return 1;
+      print_tracklist_and_files(tracks);
+      options_select_result = tracklist_options_select(tracks, track_count);
+    }
 
-	taglib_property_set(file, "album", get_json_property_string(album_json, "title"));
+    for (size_t i = 0;i < files.size; ++i) {
+      cJSON *match_track = files.items[i].track;
+      TagLib_File *file = files.items[i].file;
+      if (match_track == NULL)
+	continue;
+      taglib_property_set(file, "title", get_json_property_string(match_track, "title"));
 
-	char all_artists[256];
-	cJSON *recording = cJSON_GetObjectItemCaseSensitive(match_track, "recording");
+      taglib_property_set(file, "album", get_json_property_string(album_json, "title"));
 
-	cJSON *artists = cJSON_GetObjectItemCaseSensitive(recording, "artist-credit");
-	get_artist_credits(artists, all_artists, false);
-	taglib_property_set(file, "artist", all_artists);
-	taglib_property_set(file, "artistsort", all_artists);
-	get_artist_credits(artists, all_artists, true);
-	taglib_property_set(file, "artists", all_artists);
+      char all_artists[256];
+      cJSON *recording = cJSON_GetObjectItemCaseSensitive(match_track, "recording");
 
-	cJSON *album_artists = cJSON_GetObjectItemCaseSensitive(album_json, "artist-credit");
-	get_artist_credits(album_artists, all_artists, false);
-	taglib_property_set(file, "albumartist", all_artists);
-	taglib_property_set(file, "albumartistsort", all_artists);
+      cJSON *artists = cJSON_GetObjectItemCaseSensitive(recording, "artist-credit");
+      get_artist_credits(artists, all_artists, false);
+      taglib_property_set(file, "artist", all_artists);
+      taglib_property_set(file, "artistsort", all_artists);
+      get_artist_credits(artists, all_artists, true);
+      taglib_property_set(file, "artists", all_artists);
 
-	char all_artistid[512];
-	get_artist_mbid(artists, all_artistid);
-	taglib_property_set(file, "musicbrainz_artistid", all_artistid);
+      cJSON *album_artists = cJSON_GetObjectItemCaseSensitive(album_json, "artist-credit");
+      get_artist_credits(album_artists, all_artists, false);
+      taglib_property_set(file, "albumartist", all_artists);
+      taglib_property_set(file, "albumartistsort", all_artists);
 
-	char position[16];
-	snprintf(position, sizeof(position), "%d", get_json_property_int(match_track, "position"));
-	taglib_property_set(file, "tracknumber", position);
+      char all_artistid[512];
+      get_artist_mbid(artists, all_artistid);
+      taglib_property_set(file, "musicbrainz_artistid", all_artistid);
 
-	long length = get_json_property_int(match_track, "length");
-	length /= 1000;
-	int mins = length / 60;
-	int secs = length - (mins * 60);
+      char position[16];
+      snprintf(position, sizeof(position), "%d", get_json_property_int(match_track, "position"));
+      taglib_property_set(file, "tracknumber", position);
 
-	char length_str[32];
-	snprintf(length_str, sizeof(length_str), "%d:%02d", mins, secs);
+      long length = get_json_property_int(match_track, "length");
+      length /= 1000;
+      int mins = length / 60;
+      int secs = length - (mins * 60);
 
-	taglib_property_set(file, "_length", length_str);
+      char length_str[32];
+      snprintf(length_str, sizeof(length_str), "%d:%02d", mins, secs);
 
-	char *release_date = get_json_property_string(recording, "first-release-date");
-	taglib_property_set(file, "date", release_date);
-	taglib_property_set(file, "originaldate", release_date);
-	if (strlen(release_date) >= 5) {
-	    char year[5];
-	    strncpy(year, release_date, 4);
-	    year[4] = '\0';
-	    taglib_property_set(file, "originalyear", year);
-	}
+      taglib_property_set(file, "_length", length_str);
 
-	taglib_property_set(file, "asin", get_json_property_string(album_json, "asin"));
-	taglib_property_set(file, "musicbrainz_recordingid", get_json_property_string(recording, "id"));
-	taglib_property_set(file, "releasecountry", get_json_property_string(album_json, "country"));
-	taglib_property_set(file, "releasestatus", get_json_property_string(album_json, "status"));
+      char *release_date = get_json_property_string(recording, "first-release-date");
+      taglib_property_set(file, "date", release_date);
+      taglib_property_set(file, "originaldate", release_date);
+      if (strlen(release_date) >= 5) {
+	char year[5];
+	strncpy(year, release_date, 4);
+	year[4] = '\0';
+	taglib_property_set(file, "originalyear", year);
+      }
 
-	cJSON *subartist = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(album_artists, 0), "artist");
-	cJSON *genres = cJSON_GetObjectItemCaseSensitive(subartist, "genres");
-	char *genre = get_json_property_string(cJSON_GetArrayItem(genres, 0), "name");
-	strconvertgenre(genre);
-	taglib_property_set(file, "genre", genre);
+      taglib_property_set(file, "asin", get_json_property_string(album_json, "asin"));
+      taglib_property_set(file, "musicbrainz_recordingid", get_json_property_string(recording, "id"));
+      taglib_property_set(file, "releasecountry", get_json_property_string(album_json, "country"));
+      taglib_property_set(file, "releasestatus", get_json_property_string(album_json, "status"));
 
-	cJSON *labelinfo = cJSON_GetObjectItemCaseSensitive(album_json, "label-info");
-	taglib_property_set(file, "catalognumber", get_json_property_string(cJSON_GetArrayItem(labelinfo, 0), "catalog-number"));
-	cJSON *label = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(labelinfo, 0), "label");
-	taglib_property_set(file, "label", get_json_property_string(label, "name"));
+      cJSON *subartist = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(album_artists, 0), "artist");
+      cJSON *genres = cJSON_GetObjectItemCaseSensitive(subartist, "genres");
+      char *genre = get_json_property_string(cJSON_GetArrayItem(genres, 0), "name");
+      strconvertgenre(genre);
+      taglib_property_set(file, "genre", genre);
 
-	cJSON *media = cJSON_GetObjectItemCaseSensitive(album_json, "media");
+      cJSON *labelinfo = cJSON_GetObjectItemCaseSensitive(album_json, "label-info");
+      taglib_property_set(file, "catalognumber", get_json_property_string(cJSON_GetArrayItem(labelinfo, 0), "catalog-number"));
+      cJSON *label = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(labelinfo, 0), "label");
+      taglib_property_set(file, "label", get_json_property_string(label, "name"));
 
-	char total[16];
-	snprintf(total, sizeof(total), "%d", get_json_property_int(cJSON_GetArrayItem(media, 0), "track-count"));
-	taglib_property_set(file, "totaltracks", total);
-	taglib_property_set(file, "media", get_json_property_string(cJSON_GetArrayItem(media, 0), "format"));
+      cJSON *media = cJSON_GetObjectItemCaseSensitive(album_json, "media");
 
-	taglib_property_set(file, "musicbrainz_trackid", get_json_property_string(match_track, "id"));
+      char total[16];
+      snprintf(total, sizeof(total), "%d", get_json_property_int(cJSON_GetArrayItem(media, 0), "track-count"));
+      taglib_property_set(file, "totaltracks", total);
+      taglib_property_set(file, "media", get_json_property_string(cJSON_GetArrayItem(media, 0), "format"));
 
-	/*match_track.length = get_json_property_int(track, "length");
-	match_track.id = get_json_property_string(track, "id");
+      taglib_property_set(file, "musicbrainz_trackid", get_json_property_string(match_track, "id"));
 
-        match_track.recording_id = get_json_property_string(recording, "id");
-	match_track.release_date = get_json_property_string(recording, "first-release-date");*/
+      if (!taglib_file_save(file))
+	fprintf(stderr, "Could not save changes\n");
     }
     cJSON_Delete(album_json);
     album_json = NULL;
 
-    if (!taglib_file_save(file))
-    fprintf(stderr, "Could not save changes\n");
     printf("Saved changes!\n");
-
-    taglib_tag_free_strings();
-    taglib_file_free(file);
     return 0;
 }
