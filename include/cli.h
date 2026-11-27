@@ -16,6 +16,7 @@ typedef struct FileTrack {
     TagLib_File *file;
     char *filename;
     cJSON *track;
+    float match_percent;//to not recalculate it each time
 } FileTrack;
 
 typedef struct Files {

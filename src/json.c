@@ -220,12 +220,8 @@ void print_tracklist_and_files(cJSON *tracks) {
 	  printf(" ");
       } 
       printf(" ->"COLOR_YELLOW"%s "COLOR_BLUE"("COLOR_RESET, track_file);
-      strconvert(title_str);
-      strconvert(track_file);
 
-      int changes = levenshteinTwoMatrixRows(title_str, track_file);
-      int max = strlen(title_str) > strlen(track_file) ? strlen(title_str) : strlen(track_file);
-      float match_percent = ((float)(max - changes) / (float)max) * 100;
+      float match_percent = files.items[i].match_percent * 100;
       printf("%s%f%%"COLOR_BLUE" match)\n"COLOR_RESET, match_percent >= 33 ? COLOR_GREEN : COLOR_RED, match_percent);
       got_match = true;
     }
@@ -246,13 +242,14 @@ int tag_files() {
 
     for (size_t i = 0; i < files.size; ++i) {
       TagLib_Tag *tag = taglib_file_tag(files.items[i].file);
+      TagLib_AudioProperties *audio_properties = taglib_file_audioproperties(files.items[i].file);
 
       char *track_file = taglib_tag_title(tag);
       if (strlen(track_file) < 1 || strcmp(track_file, "") == 0 ||  strcmp(track_file, " ") == 0) {
 	track_file = strrchr(strdup(files.items[i].filename), '/');
       }
       strconvert(track_file);
-      //printf("Track title is : %s\n", track_file);
+      //printf("Begin matching for track with title : %s\n", track_file);
 
       float highest_match = 0;
 
@@ -265,28 +262,42 @@ int tag_files() {
 	char *title_str = strdup(get_json_property_string(track, "title"));
 	strconvert(title_str);
 
-	float match_percent = 0;
-	if (strcmp(title_str, track_file) == 0)
-	  match_percent = 1.0;
+	//printf("Track name: %s\n", title_str);
 
-	if (match_percent < 1.0) {
+	long track_length = get_json_property_int(track, "length");
+	long file_length = taglib_audioproperties_length(audio_properties) * 1000;
+	//printf("Track length is %ld, while file length is %ld.\n", track_length, file_length);
+	long diff = track_length - file_length;
+	if (diff < 0)
+	  diff *= -1;
+	int len_max = track_length > file_length ? track_length : file_length;
+	float length_percent = (float)(len_max - diff) / (float)len_max;
+	//printf("Diff comes out to %ld, at %f%%\n", diff, length_percent);
+
+	float title_percent = 0;
+	if (strcmp(title_str, track_file) == 0)
+	  title_percent = 1.0;
+
+	if (title_percent < 1.0) {
 	  int changes = levenshteinTwoMatrixRows(title_str, track_file);
 	  //printf("\nTook %d levenshtein changes\n", changes);
 	  int max = strlen(title_str) > strlen(track_file) ? strlen(title_str) : strlen(track_file);
-	  match_percent = (float)(max - changes) / (float)max;
+	  title_percent = (float)(max - changes) / (float)max;
 	  //printf("largest is %d big, percent comes to %f", max, match_percent);
 	}
+	//printf("Title percent at %f%%\n", title_percent);
+
+	float match_percent = ((length_percent * 3) + (title_percent * title_percent * title_percent)) / 4; // length is a lot more valuable for matching than title. But title grows exponentially the more is matched. 
 
 	if (highest_match < match_percent) {
 	  highest_match = match_percent;
 	  files.items[i].track = track;
+	  files.items[i].match_percent = match_percent;
 	}
 	free(title_str);
 	//printf("\n");
-	if (match_percent >= 1) {
-	  free(track_file);
+	if (match_percent >= 1) 
 	  break;
-	}
       }
     }
 

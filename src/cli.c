@@ -218,7 +218,7 @@ int parse_args(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
       if (stat(argv[i], &info) == 0 && S_ISDIR(info.st_mode)) {
 	DIR *dp = opendir(argv[i]);
-	printf("Got dir at %s\n", argv[i]);
+	//printf("Got dir at %s\n", argv[i]);
 
 	if (dp == NULL) {
 	  perror("opendir");
@@ -233,7 +233,7 @@ int parse_args(int argc, char **argv) {
 	  }
 
 	  char* dir_path = join_path(argv[i], entry->d_name);
-	  printf("%s\n", dir_path);
+	  //printf("%s\n", dir_path);
 	  append_track_from_path(dir_path);
 	}
 
@@ -247,7 +247,7 @@ int parse_args(int argc, char **argv) {
     char *album = "";
 
     for (size_t i = 0; i < files.size; ++i) {
-	printf("%ld getting for %s\n", i, files.items[i].filename);
+      //printf("%ld getting for %s\n", i, files.items[i].filename);
 	TagLib_Tag *tag = taglib_file_tag(files.items[i].file);
 
 	if (!tag) {
