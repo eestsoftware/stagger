@@ -14,11 +14,14 @@ void strconvert(char *str);
 void strconvertgenre(char *str);
 
 void get_artist_credits(cJSON *artists, char all_artists[256], bool split_by_semicolon);
-int get_tags_from_release(Memory *chunk, int release_num);
-
 void get_artist_mbid(cJSON *artists, char all_artists[512]);
 
+int get_tags_from_release(Memory *chunk, int release_num);
+int try_get_album_from_id(char *id);
+
 int parse_json(Memory *chunk); 
+
+char* get_album_cover_url(char* memory, size_t size);
 
 void print_tracklist_and_files(cJSON *tracks);
 int tag_files();

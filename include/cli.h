@@ -17,6 +17,7 @@ typedef struct FileTrack {
     char *filename;
     cJSON *track;
     float match_percent;//to not recalculate it each time
+    short disc_idx;//for more ease
 } FileTrack;
 
 typedef struct Files {
@@ -31,6 +32,12 @@ typedef struct Tracks {
     size_t size;
 } Tracks;
 
+typedef struct StringArray {
+    char **items;
+    size_t capacity;
+    size_t size;
+} StringArray;
+
 #define da_append(xs, x)\
 do {\
 if (xs.size >= xs.capacity) {\
@@ -42,13 +49,21 @@ xs.items[xs.size++] = x;\
 } while(0)
 
 extern Files files;
+extern bool verbose, quiet, length_only, title_only, get_album_cover, save_album_cover, recursive, file_name_only;
+extern StringArray override_tags;
+extern char *custom_album_cover_file;
 
 void get_album_artist_from_input(char **artist, char **album);
+void get_album_id_from_input(char **id);
 void search_album(char *artist, char *album);
 
 int result_options_select(void);
-int tracklist_options_select(cJSON *tracks, size_t track_count);
+int tracklist_options_select(cJSON *medias);
 
-int parse_args(int argc, char **argv);
+void save_album_cover_from_tmp();
+
+void get_files(int argc, char **argv);
+void get_artist_album_from_metadata(char **artist, char**album);
+int parse_args(int argc, char **argv, char **artist, char **album, char **custom_id);
 
 #endif
