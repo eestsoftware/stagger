@@ -408,63 +408,65 @@ int tag_files() {
       size_t disc_idx = 0;
 
       cJSON_ArrayForEach(media, medias) {
-	cJSON *tracks = cJSON_GetObjectItemCaseSensitive(media, "tracks");
-	if (!cJSON_IsArray(tracks))
-	  continue;
-	cJSON_ArrayForEach(track, tracks) {
-	  char *title_str = strdup(get_json_property_string(track, "title"));
-	  strconvert(title_str);
-
-	  if (verbose)
-	    printf("Track name: %s\n", title_str);
-
-	  long track_length = get_json_property_int(track, "length");
-	  long file_length = taglib_audioproperties_length(audio_properties) * 1000;
-	  if (verbose)
-	    printf("Track length is %ld, while file length is %ld.\n", track_length, file_length);
-	  long diff = track_length - file_length;
-	  if (diff < 0)
-	    diff *= -1;
-	  int len_max = track_length > file_length ? track_length : file_length;
-	  float length_percent = (float)(len_max - diff) / (float)len_max;
-	  if (verbose)
-	    printf("Diff comes out to %ld, at %f%%\n", diff, length_percent);
-
-	  float title_percent = 0;
-	  if (strcmp(title_str, track_file) == 0)
-	    title_percent = 1.0;
-
-	  if (title_percent < 1.0 && !length_only) {
-	    int changes = levenshteinTwoMatrixRows(title_str, track_file);
-	    if (verbose)
-	      printf("\nTook %d levenshtein changes\n", changes);
-	    int max = strlen(title_str) > strlen(track_file) ? strlen(title_str) : strlen(track_file);
-	    title_percent = (float)(max - changes) / (float)max;
-	    if (verbose)
-	      printf("largest is %d big, percent comes to %f", max, title_percent);
+	  cJSON *tracks = cJSON_GetObjectItemCaseSensitive(media, "tracks");
+	  if (!cJSON_IsArray(tracks)) {
+	      ++disc_idx;
+	      continue;
 	  }
-	  if (verbose)
-	    printf("Title percent at %f%%\n", title_percent);
+	  cJSON_ArrayForEach(track, tracks) {
+	      char *title_str = strdup(get_json_property_string(track, "title"));
+	      strconvert(title_str);
 
-	  float match_percent = ((length_percent * 3) + (title_percent * title_percent * title_percent)) / 4; // length is a lot more valuable for matching than title. But title grows exponentially the more is matched. 
-	  if (length_only)
-	    match_percent = length_percent;
-	  if (title_only)
-	    match_percent = title_percent;
+	      if (verbose)
+	      printf("Track name: %s\n", title_str);
 
-	  if (highest_match < match_percent) {
-	    highest_match = match_percent;
-	    files.items[i].track = track;
-	    files.items[i].match_percent = match_percent;
-	    files.items[i].disc_idx = (short)disc_idx;
+	      long track_length = get_json_property_int(track, "length");
+	      long file_length = taglib_audioproperties_length(audio_properties) * 1000;
+	      if (verbose)
+	      printf("Track length is %ld, while file length is %ld.\n", track_length, file_length);
+	      long diff = track_length - file_length;
+	      if (diff < 0)
+	      diff *= -1;
+	      int len_max = track_length > file_length ? track_length : file_length;
+	      float length_percent = (float)(len_max - diff) / (float)len_max;
+	      if (verbose)
+	      printf("Diff comes out to %ld, at %f%%\n", diff, length_percent);
+
+	      float title_percent = 0;
+	      if (strcmp(title_str, track_file) == 0)
+	      title_percent = 1.0;
+
+	      if (title_percent < 1.0 && !length_only) {
+		  int changes = levenshteinTwoMatrixRows(title_str, track_file);
+		  if (verbose)
+		  printf("\nTook %d levenshtein changes\n", changes);
+		  int max = strlen(title_str) > strlen(track_file) ? strlen(title_str) : strlen(track_file);
+		  title_percent = (float)(max - changes) / (float)max;
+		  if (verbose)
+		  printf("largest is %d big, percent comes to %f", max, title_percent);
+	      }
+	      if (verbose)
+	      printf("Title percent at %f%%\n", title_percent);
+
+	      float match_percent = ((length_percent * 3) + (title_percent * title_percent * title_percent)) / 4; // length is a lot more valuable for matching than title. But title grows exponentially the more is matched. 
+	      if (length_only)
+	      match_percent = length_percent;
+	      if (title_only)
+	      match_percent = title_percent;
+
+	      if (highest_match < match_percent) {
+		  highest_match = match_percent;
+		  files.items[i].track = track;
+		  files.items[i].match_percent = match_percent;
+		  files.items[i].disc_idx = (short)disc_idx;
+	      }
+	      free(title_str);
+	      if (match_percent >= 1) 
+	      break;
 	  }
-	  free(title_str);
 	  ++disc_idx;
-	  if (match_percent >= 1) 
-	    break;
-	}
       }
-    }
+  }
 
     print_tracklist_and_files(medias);
 
@@ -494,6 +496,9 @@ int tag_files() {
     char* mb_albumid = get_json_property_string(album_json, "id");
     char* country = get_json_property_string(album_json, "country");
     char* status = get_json_property_string(album_json, "status");
+    if (strlen(status) >= 1) {
+	status[0] = tolower(status[0]);
+    }
 
     cJSON *labelinfo = cJSON_GetObjectItemCaseSensitive(album_json, "label-info");
     char* catalog_number = get_json_property_string(cJSON_GetArrayItem(labelinfo, 0), "catalog-number");
@@ -568,8 +573,8 @@ int tag_files() {
       taglib_property_set(file, "tracknumber", position);
 
       char disc[16];
-      snprintf(disc, sizeof(disc), "%d", files.items[i].disc_idx);
-      taglib_property_set(file, "discnumber", position);
+      snprintf(disc, sizeof(disc), "%d", files.items[i].disc_idx + 1);
+      taglib_property_set(file, "discnumber", disc);
       taglib_property_set(file, "totaldiscs", total_discs);
 
       char track_count[16];
