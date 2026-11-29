@@ -123,6 +123,12 @@ Apply to all, select to Skip, select to Move, Return to release select, aBort?
 
 If manual intervention is required, you can type 'M' to move a file to a different track, or type 'S' to skip it.
 
+```console
+> a
+Saved changes!
+$
+```
+
 ### Manual Tagging
 
 Manual Tagging is also straightforward, but obviously less convinient and powerful than automatic tagging.
@@ -173,13 +179,6 @@ File: /home/evan/music/favourites/daftpunk-discovery/Harder, Better, Faster, Str
   TITLE: Harder, Better, Faster, Stronger
 .......
 ```
-
-```console
-> a
-Saved changes!
-$
-```
-
 
 ## Updating
 
