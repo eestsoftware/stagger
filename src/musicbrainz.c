@@ -57,6 +57,7 @@ int download_album_cover(const char *mbid)
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void*)&chunk);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "stagger/0.1 (music tagger)");
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
 
     CURLcode res = curl_easy_perform(curl);
 
@@ -98,6 +99,7 @@ int download_album_cover(const char *mbid)
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "stagger/0.1 (music tagger)");
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
 
     res = curl_easy_perform(curl);
 
@@ -144,8 +146,8 @@ int musicbrainz_search(Memory *chunk, char *artist, char *title)
 	     encoded_artist, encoded_title);
 
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT,
-        "stagger/0.1 (music tagger)");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "stagger/0.1 (music tagger)");
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
 
     chunk->memory = malloc(1);
     if (!chunk->memory) {
@@ -217,8 +219,8 @@ int get_album_info_by_id(Memory *chunk, char *id)
 	     encoded_id);
 
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT,
-        "stagger/0.1 (music tagger)");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "stagger/0.1 (music tagger)");
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
 
     chunk->memory = malloc(1);
     if (!chunk->memory) {

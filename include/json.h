@@ -6,6 +6,7 @@
 #include "tag_c.h"
 
 extern cJSON *album_json;
+extern cJSON *releases_json;
 
 int get_json_property_int(cJSON *json, char* prop_name);
 char* get_json_property_string(cJSON *json, char* prop_name);
@@ -16,14 +17,16 @@ void strconvertgenre(char *str);
 void get_artist_credits(cJSON *artists, char all_artists[256], bool split_by_semicolon);
 void get_artist_mbid(cJSON *artists, char all_artists[512]);
 
-int get_tags_from_release(Memory *chunk, int release_num);
-int try_get_album_from_id(char *id);
+void print_releases();
+void print_tracklist_and_files(cJSON *tracks);
 
-int parse_json(Memory *chunk); 
+int parse_releases_json(Memory *chunk);
+int get_tags_from_release(int release_num);
+int try_get_album_from_id(char *id);
 
 char* get_album_cover_url(char* memory, size_t size);
 
-void print_tracklist_and_files(cJSON *tracks);
+int tag_files_offline();
 int tag_files();
 
 #endif

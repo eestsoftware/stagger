@@ -7,6 +7,9 @@ LDLIBS = $(shell pkg-config --libs taglib_c libcurl libcjson)
 PROGRAM = ./bin/stagger
 OBJECTS = main.o json.o musicbrainz.o cli.o
 
+PREFIX ?= /usr/local
+DESTDIR:=$(PREFIX)/bin
+
 all: build
 
 build: CFLAGS = $(BASECFLAGS) $(BUILD_CFLAGS)
@@ -21,6 +24,13 @@ $(PROGRAM): $(OBJECTS)
 
 debug: CFLAGS = $(BASECFLAGS) $(DEBUG_CFLAGS)
 debug: clean $(PROGRAM)
+
+install: ./bin/stagger
+	install -d $(DESTDIR)
+	install -s -Dm755 ./bin/stagger -t $(DESTDIR)
+
+uninstall:
+	rm ${DESTDIR}/stagger
 
 clean:
 	rm -f $(OBJECTS) $(PROGRAM)

@@ -10,6 +10,7 @@
 #include "../include/musicbrainz.h"
 
 cJSON *album_json = NULL;
+cJSON *releases_json = NULL;
 
 int get_json_property_int(cJSON *json, char* prop_name) {
   const cJSON *prop = cJSON_GetObjectItemCaseSensitive(json, prop_name);
@@ -91,38 +92,41 @@ void get_artist_credits(cJSON *artists, char all_artists[256], bool split_by_sem
   }
 }
 
-int get_tags_from_release(Memory *chunk, int release_num) {
-    cJSON *json = cJSON_ParseWithLength(chunk->memory, chunk->size);
-    if (!json) {
+int get_tags_from_release(int release_num) {
+    if (!releases_json) {
       fprintf(stderr, "Invalid JSON response\n");
       return 1;
     }
-    cJSON *releases = cJSON_GetObjectItemCaseSensitive(json, "releases");
+    cJSON *releases = cJSON_GetObjectItemCaseSensitive(releases_json, "releases");
     if (!cJSON_IsArray(releases))
       return 1;
-    size_t amt = 1;
+    char *release_id = NULL;
     cJSON *release = NULL;
-    char *release_id = "";
+    int idx = 0;
 
     cJSON_ArrayForEach(release, releases) {
-      if (amt == (size_t)release_num) {
-        cJSON *id = cJSON_GetObjectItemCaseSensitive(release, "id");
-
-        if (!cJSON_IsString(id)) 
-	  return 1;
-	release_id = strdup(id->valuestring);
+      cJSON *medias = cJSON_GetObjectItemCaseSensitive(release, "media");
+      size_t discs = cJSON_GetArraySize(medias);
+      if (!cJSON_IsArray(medias) || discs < 1) {
+	continue;
+      }
+      ++idx;
+      if (idx == release_num) {
+	release_id = get_json_property_string(release, "id");
 	break;
       }
-      ++amt;
     }
 
-    cJSON_Delete(json);
+    if (release_id == NULL) {
+      printf("Couldn't get ID.\n");
+      return 1;
+    }
+
     Memory album_chunk;
     sleep(1);
     if (verbose)
       printf("ID: %s\n", release_id);
     get_album_info_by_id(&album_chunk, release_id);
-    free(release_id);
 
     album_json = cJSON_ParseWithLength(album_chunk.memory, album_chunk.size);
     if (verbose) {
@@ -175,47 +179,73 @@ void get_artist_mbid(cJSON *artists, char all_artists[512]) {
   }
 }
 
-int parse_json(Memory *chunk) {
-    cJSON *json = cJSON_ParseWithLength(chunk->memory, chunk->size);
-    if (!json) {
+void print_releases() {
+    if (releases_json == NULL)
+      return;
+    size_t amt = 1;
+    cJSON *releases = cJSON_GetObjectItemCaseSensitive(releases_json, "releases");
+    cJSON *release = NULL;
+
+    cJSON_ArrayForEach(release, releases) {
+      cJSON *title = cJSON_GetObjectItemCaseSensitive(release, "title");
+      cJSON *medias = cJSON_GetObjectItemCaseSensitive(release, "media");
+      size_t discs = cJSON_GetArraySize(medias);
+
+      if (!cJSON_IsArray(medias) || discs < 1) {
+	if (verbose)
+	  printf("Skipping album with no media: %s.\n", title->valuestring);
+	continue;
+      }
+
+      printf(COLOR_CYAN "%ld)\n" COLOR_RESET, amt);
+
+      if (cJSON_IsString(title)) {
+	printf(COLOR_GREEN "  Title:" COLOR_RESET " %s\n", title->valuestring);
+      }
+
+      printf(COLOR_GREEN "  Artist(s): " COLOR_RESET);
+      cJSON *artists = cJSON_GetObjectItemCaseSensitive(release, "artist-credit");
+      char all_artists[256];
+      get_artist_credits(artists, all_artists, false);
+      printf("%s\n", all_artists);
+
+      if (discs > 1) {
+	printf(COLOR_GREEN"  Discs:"COLOR_CYAN" %ld"COLOR_RESET"\n", discs);
+	cJSON *media = NULL;
+	size_t idx = 0;
+	cJSON_ArrayForEach(media, medias) {
+	  ++idx;
+	  printf(COLOR_BLUE"    %ld."COLOR_GREEN" Track Count:"COLOR_CYAN" %d"COLOR_RESET"\n", idx, get_json_property_int(media, "track-count"));
+	}
+      } else {
+	printf(COLOR_GREEN"  Track Count:"COLOR_CYAN" %d"COLOR_RESET"\n", get_json_property_int(cJSON_GetArrayItem(medias, 0), "track-count"));
+      }
+
+      cJSON *score = cJSON_GetObjectItemCaseSensitive(release, "score");
+
+      if (cJSON_IsNumber(score)) {
+	printf(COLOR_GREEN "  Match:%s %d%%\n" COLOR_RESET, score->valueint > 50 ? COLOR_YELLOW : COLOR_RED, score->valueint);
+      }
+
+      cJSON *id = cJSON_GetObjectItemCaseSensitive(release, "id");
+
+      if (cJSON_IsString(id)) {
+	printf(COLOR_GREEN "  ID:" COLOR_BLUE " %s\n" COLOR_RESET, id->valuestring);
+      }
+      ++amt;
+    }
+}
+
+int parse_releases_json(Memory *chunk) {
+    releases_json = cJSON_ParseWithLength(chunk->memory, chunk->size);
+    if (!releases_json) {
       fprintf(stderr, "Invalid JSON response\n");
       return 1;
     }
-    cJSON *releases = cJSON_GetObjectItemCaseSensitive(json, "releases");
-    bool got_a_release = cJSON_IsArray(releases);
-    if (got_a_release && !quiet) {
-      size_t amt = 1;
-      cJSON *release = NULL;
-
-      cJSON_ArrayForEach(release, releases) {
-	printf(COLOR_CYAN "%ld)\n" COLOR_RESET, amt);
-        cJSON *title = cJSON_GetObjectItemCaseSensitive(release, "title");
-
-        if (cJSON_IsString(title)) {
-	  printf(COLOR_GREEN "  Title:" COLOR_RESET " %s\n", title->valuestring);
-        }
-
-	printf(COLOR_GREEN "  Artist(s): " COLOR_RESET);
-	cJSON *artists = cJSON_GetObjectItemCaseSensitive(release, "artist-credit");
-	char all_artists[256];
-	get_artist_credits(artists, all_artists, false);
-	printf("%s\n", all_artists);
-
-        cJSON *score = cJSON_GetObjectItemCaseSensitive(release, "score");
-
-        if (cJSON_IsNumber(score)) {
-	  printf(COLOR_GREEN "  Match:%s %d%%\n" COLOR_RESET, score->valueint > 50 ? COLOR_YELLOW : COLOR_RED, score->valueint);
-        }
-
-        cJSON *id = cJSON_GetObjectItemCaseSensitive(release, "id");
-
-        if (cJSON_IsString(id)) {
-	  printf(COLOR_GREEN "  ID:" COLOR_BLUE " %s\n" COLOR_RESET, id->valuestring);
-        }
-	++amt;
-      }
-    }
-    cJSON_Delete(json);
+    cJSON *releases = cJSON_GetObjectItemCaseSensitive(releases_json, "releases");
+    bool got_a_release = cJSON_GetArraySize(releases) > 0;
+    if (got_a_release && !quiet)
+      print_releases();
     return !got_a_release;
 }
 
@@ -285,11 +315,72 @@ void print_tracklist_and_files(cJSON *medias) {
   }
 }
 
+int tag_files_offline() {
+  const char* album_cover_dir = custom_album_cover_file;
+  int got_album_cover = 1;
+
+  FILE *fh = NULL;
+  long size = 0;
+  char *data = "";
+  if (strcmp(album_cover_dir, "") != 0) {
+    fh = fopen(album_cover_dir, "rb");
+    if(!fh) {
+      fprintf(stderr, "Couldn't read album cover file at %s.\n", album_cover_dir);
+      got_album_cover = 1;
+    } else {
+      fseek(fh, 0L, SEEK_END);
+      size = ftell(fh);
+      fseek(fh, 0L, SEEK_SET);
+      data = (char *)malloc(size);
+      if (fread(data, size, 1, fh) < 1) {
+	fprintf(stderr, "Couldn't read album cover file at %s.\n", album_cover_dir);
+	fclose(fh);
+	got_album_cover = 1;
+      } else {
+	got_album_cover = 0;
+      }
+    }
+  }
+
+  for (size_t i = 0;i < files.size; ++i) {
+    TagLib_File *file = files.items[i].file;
+
+    if (override_tags.items != NULL) {
+      for (size_t i = 0; i < override_tags.size; i += 2) {
+	taglib_property_set(file, override_tags.items[i], override_tags.items[i + 1]);
+      }
+    }
+
+    if (got_album_cover == 0) {
+      TAGLIB_COMPLEX_PROPERTY_PICTURE(props, data, size, "Written by TagLib",
+				      "image/jpeg", "Front Cover");
+      taglib_complex_property_set(file, "PICTURE", props);
+    }
+
+    if (!taglib_file_save(file))
+      fprintf(stderr, "Could not save changes\n");
+    if (verbose)
+      printf("Saved changes to %s!\n", files.items[i].filename);
+  }
+  if (got_album_cover == 0) {
+    free(data);
+    fclose(fh);
+  }
+
+  printf("Saved changes!\n");
+  return 0;
+}
+
 int tag_files() {
     cJSON *medias = cJSON_GetObjectItemCaseSensitive(album_json, "media");
+    size_t discs = cJSON_GetArraySize(medias);
 
-    if (!cJSON_IsArray(medias))
-      return 1;
+    if (!cJSON_IsArray(medias) || discs < 1) {
+      printf("No media found in album!\n");
+      cJSON_Delete(album_json);
+      album_json = NULL;
+      return 2;
+    }
 
     int got_album_cover = get_album_cover ? download_album_cover(get_json_property_string(album_json, "id")) : 1;
     if (strcmp(custom_album_cover_file, "") != 0) got_album_cover = 0;
@@ -297,7 +388,6 @@ int tag_files() {
     if (got_album_cover == 0 && save_album_cover)
       save_album_cover_from_tmp();
 
-    size_t discs = cJSON_GetArraySize(medias);
     cJSON *media = NULL;
     cJSON *track = NULL;
 
@@ -384,11 +474,15 @@ int tag_files() {
       int options_select_result = tracklist_options_select(medias);
       while (options_select_result != 0) {
 	if (options_select_result == 1)
-	  return 1;
+	  return options_select_result;
 	print_tracklist_and_files(medias);
 	options_select_result = tracklist_options_select(medias);
       }
     }
+
+    // we need it no longer
+    cJSON_Delete(releases_json);
+    releases_json = NULL;
 
     //common properties
     char* album_title = get_json_property_string(album_json, "title");
@@ -516,7 +610,7 @@ int tag_files() {
       taglib_property_set(file, "catalognumber", catalog_number);
       taglib_property_set(file, "label", label_name);
 
-      taglib_property_set(file, "musicbrainz_trackid", get_json_property_string(match_track, "id"));
+      taglib_property_set(file, "musicbrainz_trackid", get_json_property_string(match_track, "id")); // for some reason this doesn't display in picard. idk why, its in the metadata
 
       if (got_album_cover == 0) {
 	TAGLIB_COMPLEX_PROPERTY_PICTURE(props, data, size, "Written by TagLib",
@@ -540,9 +634,6 @@ int tag_files() {
       free(data);
       fclose(fh);
     }
-
-    cJSON_Delete(album_json);
-    album_json = NULL;
 
     printf("Saved changes!\n");
     return 0;

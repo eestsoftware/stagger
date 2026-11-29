@@ -49,9 +49,10 @@ xs.items[xs.size++] = x;\
 } while(0)
 
 extern Files files;
-extern bool verbose, quiet, length_only, title_only, get_album_cover, save_album_cover, recursive, file_name_only;
+extern bool verbose, quiet, length_only, title_only, get_album_cover, save_album_cover, recursive, file_name_only, list_tags, offline;
 extern StringArray override_tags;
 extern char *custom_album_cover_file;
+extern bool do_abort;
 
 void get_album_artist_from_input(char **artist, char **album);
 void get_album_id_from_input(char **id);

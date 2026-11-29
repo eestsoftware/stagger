@@ -18,9 +18,10 @@
 
 Files files;
 
-bool verbose = false, quiet = false, length_only = false, title_only = false, get_album_cover = false, save_album_cover = false, recursive = false, file_name_only = false;
+bool verbose = false, quiet = false, length_only = false, title_only = false, get_album_cover = false, save_album_cover = false, recursive = false, file_name_only = false, list_tags = false, offline = false;
 StringArray override_tags;
 char *custom_album_cover_file = "";
+bool do_abort = false;
 
 void get_album_artist_from_input(char **artist, char **album) {
   *artist = malloc(128);
@@ -65,6 +66,9 @@ int result_options_select() {
     printf(COLOR_CYAN"E"COLOR_RESET"nter search, use "COLOR_CYAN"I"COLOR_RESET"d, a"COLOR_CYAN"B"COLOR_RESET"ort? ");
     //printf("\n");
 
+    cJSON *releases = cJSON_GetObjectItemCaseSensitive(releases_json, "releases");
+    size_t limit = cJSON_GetArraySize(releases);
+
     while(true) {
       char ch;
       ch = getchar();
@@ -72,7 +76,7 @@ int result_options_select() {
       int release_num = ch - '0';
       //if (ch == '\n' || ch == ' ')
       //release_num = 1;
-      if (release_num > 0 && release_num <= 9)
+      if (release_num > 0 && release_num <= limit)
 	return 10 + release_num;
 
       switch(tolower(ch)) {
@@ -81,6 +85,7 @@ int result_options_select() {
 	break;
       case 'b':
 	printf("\nAborting.\n");
+	do_abort = true;
 	return 2;
 	break;
       case 'i':
@@ -88,55 +93,65 @@ int result_options_select() {
 	break;
       }
       if (ch != ' ' && ch != '\n') {
-	printf("Unrecognized input.\n> ");
+	printf("Unrecognized input. Expected: number (1-%ld), E, I, B.\n> ", limit);
       } 
     }
 }
 
 
 void search_album(char *artist, char *album) {
+  int json_result = 1;
+  if (releases_json == NULL) {
     Memory chunk;
     musicbrainz_search(&chunk, artist, album);
+    json_result = parse_releases_json(&chunk);
+  } else {
+    cJSON *releases = cJSON_GetObjectItemCaseSensitive(releases_json, "releases");
+    json_result = cJSON_GetArraySize(releases) <= 0;
+    print_releases();
+  }
 
-    int json_result = parse_json(&chunk);
-
-    while(true) {
-      if (!quiet) {
-	if (json_result == 1)
-	  printf("No results found!\n");
-	printf(COLOR_PURPLE "What to do?\n" COLOR_RESET);
-	if (json_result == 0)
-	  printf("Selection # (Default: " COLOR_CYAN "1" COLOR_RESET "), ");
-      }
-
-      int result = json_result == 0 ? 11 : 2;
-      if (!quiet)
-	result = result_options_select();
-
-      if (result > 10) {
-	if (verbose)
-	  printf("Getting tags\n");
-	get_tags_from_release(&chunk, result - 10);
-	return;
-      } else if (result == 2) {
-	return;
-      } else if (result == 3) {
-	char *mbid;
-	get_album_id_from_input(&mbid);
-	int got_from_id = try_get_album_from_id(mbid);
-	if (verbose)
-	  printf("Did get album from id? %d\n", got_from_id);
-	free(mbid);
-	if (got_from_id == 1)
-	  continue;
-	else
-	  return;
-      } else if (result == 1) {
-	get_album_artist_from_input(&artist, &album);
-	search_album(artist, album);
-	return;
-      }
+  while(true) {
+    if (!quiet) {
+      if (json_result == 1)
+	printf("No results found!\n");
+      printf(COLOR_PURPLE "What to do?\n" COLOR_RESET);
+      if (json_result == 0)
+	printf("Selection # (Default: " COLOR_CYAN "1" COLOR_RESET "), ");
     }
+
+    int result = json_result == 0 ? 11 : 2;
+    if (!quiet)
+      result = result_options_select();
+
+    if (result > 10 && json_result == 0) {
+      if (verbose)
+	printf("Getting tags\n");
+      get_tags_from_release(result - 10);
+      return;
+    } else if (result == 2) {
+      return;
+    } else if (result == 3) {
+      char *mbid;
+      get_album_id_from_input(&mbid);
+      int got_from_id = try_get_album_from_id(mbid);
+      if (verbose)
+	printf("Did get album from id? %d\n", got_from_id);
+      free(mbid);
+      if (got_from_id == 1)
+	continue;
+      else
+	return;
+    } else if (result == 1) {
+      cJSON_Delete(releases_json);
+      releases_json = NULL;
+      int ch;
+      while ((ch = getchar()) != '\n' && ch != EOF) {}
+      get_album_artist_from_input(&artist, &album);
+      search_album(artist, album);
+      return;
+    }
+  }
 }
 
 void get_int_input(int* idx, int limit) {
@@ -156,7 +171,7 @@ void get_int_input(int* idx, int limit) {
 }
 
 int tracklist_options_select(cJSON *medias) {
-    printf(COLOR_CYAN"A"COLOR_RESET"pply to all, select to "COLOR_CYAN"S"COLOR_RESET"kip, select to "COLOR_CYAN"M"COLOR_RESET"ove, a"COLOR_CYAN"B"COLOR_RESET"ort? ");
+    printf(COLOR_CYAN"A"COLOR_RESET"pply to all, select to "COLOR_CYAN"S"COLOR_RESET"kip, select to "COLOR_CYAN"M"COLOR_RESET"ove, "COLOR_CYAN"R"COLOR_RESET"eturn to release select, a"COLOR_CYAN"B"COLOR_RESET"ort? ");
     //printf("\n");
     bool going_to_select = false;
     bool select_move = false;
@@ -176,6 +191,15 @@ int tracklist_options_select(cJSON *medias) {
 	break;
       case 'b':
 	printf("\nAborting.\n");
+	do_abort = true;
+	return 1;
+	break;
+      case 'r':
+	cJSON_Delete(album_json);
+	album_json = NULL;
+	for (size_t i = 0; i < files.size; ++i) {
+	  files.items[i].track = NULL;
+	}
 	return 1;
 	break;
       case 's':
@@ -189,13 +213,12 @@ int tracklist_options_select(cJSON *medias) {
      if (going_to_select)
 	break;
      if (ch != ' ' && ch != '\n') {
-       printf("Unrecognized input.\n> ");
+       printf("Unrecognized input. Expected: A, S, M, R, B.\n> ");
      } 
     }
 
     int ch;
-    while ((ch = getchar()) != '\n' && ch != EOF) {
-    }
+    while ((ch = getchar()) != '\n' && ch != EOF) {}
 
     for (size_t i = 0; i < files.size; ++i) 
       printf(COLOR_CYAN"%ld)"COLOR_YELLOW" %s\n"COLOR_RESET, i + 1, strrchr(files.items[i].filename, '/'));
@@ -284,7 +307,7 @@ static char *join_path(const char *dir, const char *name) {
 void append_track_from_path(char *file_path) {
   if (strstr(file_path, ".jpg") != NULL || strstr(file_path, ".png") != NULL || strstr(file_path, ".jpeg") != NULL) {
     if (verbose)
-      printf("Ignoring image file in directory %s\n.", file_path);
+      printf("Ignoring image file in directory %s\n", file_path);
     return;
   }
   FileTrack track = {0};
@@ -314,7 +337,9 @@ static const struct option long_options[] = {
     {"artist_override"	, required_argument, 0, 'a'},
     {"album_override"	, required_argument, 0,	'A'},
     {"id_override"	, required_argument, 0,	'i'},
+    {"list_tags"	, no_argument, 0, 'l'},
     {"override_tags"	, required_argument, 0, 'o'},
+    {"offline"	, no_argument, 0, 'O'},
     {"get_album_cover"	, no_argument, 0,	'g'},
     {"custom_album_cover"	, required_argument, 0,	'c'},
     {"save_album_cover"	, no_argument, 0,	's'},
@@ -322,13 +347,13 @@ static const struct option long_options[] = {
     {"title_only"	, no_argument, 0,	'T'},
     {"file_name_only"	, no_argument, 0,	'F'},
     {"verbose"	, no_argument, 0,	'v'},
-    {"vecursive"	, no_argument, 0,	'r'},
+    {"recursive"	, no_argument, 0,	'r'},
     {"quiet"	, no_argument, 0,	'q'},
     {0, 0, 0, 0}
 };
 const struct desc_information arg_desc[] = {
     {0, 40, "OFFS", 0},
-    {0, 45, "WRAP", 0},
+    {0, 55, "WRAP", 0},
     { "Print help menu and exit."	, OPTION	, "",	'h' },
     { "Print verbose output."	, OPTION	, "",	'v' },
     { "Search directories recursively"	, OPTION	, "",	'r' },
@@ -338,8 +363,10 @@ const struct desc_information arg_desc[] = {
     { "Set default album to search MusicBrainz for, disregarding file metadata.", OPTION, "<ALBUM>", 'A' },
     { "Set MusicBrainz release ID to search for, skipping search by artist and album.", OPTION, "<ID>", 'i' },
     { " Tag Editing:", HEADING	, "", 0 },
+    { "List all tags in specified files metadata and exit.", OPTION, "", 'l' },
     { "Add manually specified tag override to each file when saving. Can specify multiple, seperated by semicolon.", OPTION, "<TAG=VALUE;...>", 'o' },
     { "Specify custom album cover file to embed."	, OPTION, "<FILEPATH>",	'c' },
+    { "Don't get tags from MusicBrainz, and don't search for cover if -g is enabled. Useful with -o, --override_tags and -c, --custom-album_cover for manual tag editing."	, OPTION, "",	'O' },
     { "Get album cover from coverartarchive.org, and embed it."	, OPTION, "",	'g' },
     { "Save album cover next to files when getting it from coverartarchive.org."	, OPTION, "",	's' },
     { " Track Matching:", HEADING	, "", 0 },
@@ -417,7 +444,7 @@ void get_artist_album_from_metadata(char **artist, char**album) {
 
 int parse_args(int argc, char **argv, char **artist, char **album, char **custom_id) {
     char opt;
-    while ((opt = getopt_long(argc, argv, "hgsLTFvqra:A:i:o:c:", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "hgsLTFvqrlOa:A:i:o:c:", long_options, NULL)) != -1) {
 	switch(opt) {
 	case 'v':
 	    verbose = true;
@@ -454,6 +481,12 @@ int parse_args(int argc, char **argv, char **artist, char **album, char **custom
 	  break;
 	case 'c':
 	  custom_album_cover_file = optarg;
+	  break;
+	case 'l':
+	  list_tags = true;
+	  break;
+	case 'O':
+	  offline = true;
 	  break;
 	case 'o':
 	  char *tags = strdup(optarg);
