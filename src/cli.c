@@ -76,7 +76,7 @@ int result_options_select() {
       int release_num = ch - '0';
       //if (ch == '\n' || ch == ' ')
       //release_num = 1;
-      if (release_num > 0 && release_num <= limit)
+      if (release_num > 0 && release_num <= (int)limit)
 	return 10 + release_num;
 
       switch(tolower(ch)) {
