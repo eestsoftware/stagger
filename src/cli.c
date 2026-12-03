@@ -121,6 +121,7 @@ void search_album(char *artist, char *album) {
     }
 
     int result = json_result == 0 ? 11 : 2;
+    int ch;
     if (!quiet)
       result = result_options_select();
 
@@ -133,6 +134,7 @@ void search_album(char *artist, char *album) {
       return;
     } else if (result == 3) {
       char *mbid;
+      while ((ch = getchar()) != '\n' && ch != EOF) {}
       get_album_id_from_input(&mbid);
       int got_from_id = try_get_album_from_id(mbid);
       if (verbose)
@@ -145,7 +147,6 @@ void search_album(char *artist, char *album) {
     } else if (result == 1) {
       cJSON_Delete(releases_json);
       releases_json = NULL;
-      int ch;
       while ((ch = getchar()) != '\n' && ch != EOF) {}
       get_album_artist_from_input(&artist, &album);
       search_album(artist, album);
