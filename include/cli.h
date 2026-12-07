@@ -4,6 +4,8 @@
 #include <cjson/cJSON.h>
 #include "tag_c.h"
 
+#define STAGGER_VERSION "0.2.0"
+
 #define COLOR_RED	"\x1b[31m"
 #define COLOR_GREEN	"\x1b[32m"
 #define COLOR_YELLOW	"\x1b[33m"
@@ -50,6 +52,7 @@ xs.items[xs.size++] = x;\
 
 extern Files files;
 extern bool verbose, quiet, length_only, title_only, get_album_cover, save_album_cover, recursive, file_name_only, list_tags, offline;
+extern int track_count;
 extern StringArray override_tags;
 extern char *custom_album_cover_file;
 extern bool do_abort;

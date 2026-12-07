@@ -20,6 +20,7 @@ Files files;
 
 bool verbose = false, quiet = false, length_only = false, title_only = false, get_album_cover = false, save_album_cover = false, recursive = false, file_name_only = false, list_tags = false, offline = false;
 StringArray override_tags;
+int track_count;
 char *custom_album_cover_file = "";
 bool do_abort = false;
 
@@ -338,6 +339,7 @@ static const struct option long_options[] = {
     {"artist_override"	, required_argument, 0, 'a'},
     {"album_override"	, required_argument, 0,	'A'},
     {"id_override"	, required_argument, 0,	'i'},
+    {"track_override"	, required_argument, 0,	't'},
     {"list_tags"	, no_argument, 0, 'l'},
     {"override_tags"	, required_argument, 0, 'o'},
     {"offline"	, no_argument, 0, 'O'},
@@ -359,10 +361,13 @@ const struct desc_information arg_desc[] = {
     { "Print verbose output."	, OPTION	, "",	'v' },
     { "Search directories recursively"	, OPTION	, "",	'r' },
     { "Do not prompt for user input, and always select the default option when asked."	, OPTION	, "",	'q' },
+
     { " Search:", HEADING	, "", 0 },
     { "Set default artist to search MusicBrainz for, disregarding file metadata.", OPTION, "<ARTIST>", 'a' },
     { "Set default album to search MusicBrainz for, disregarding file metadata.", OPTION, "<ALBUM>", 'A' },
     { "Set MusicBrainz release ID to search for, skipping search by artist and album.", OPTION, "<ID>", 'i' },
+    { "Set total track count of the album, instead of relying on file amount. (this is used for sorting release output)", OPTION, "<TRACK-COUNT>", 't' },
+
     { " Tag Editing:", HEADING	, "", 0 },
     { "List all tags in specified files metadata and exit.", OPTION, "", 'l' },
     { "Add manually specified tag override to each file when saving. Can specify multiple, seperated by semicolon.", OPTION, "<TAG=VALUE;...>", 'o' },
@@ -370,13 +375,15 @@ const struct desc_information arg_desc[] = {
     { "Don't get tags from MusicBrainz, and don't search for cover if -g is enabled. Useful with -o, --override_tags and -c, --custom-album_cover for manual tag editing."	, OPTION, "",	'O' },
     { "Get album cover from coverartarchive.org, and embed it."	, OPTION, "",	'g' },
     { "Save album cover next to files when getting it from coverartarchive.org."	, OPTION, "",	's' },
+
     { " Track Matching:", HEADING	, "", 0 },
     { "Match tracks using ONLY the track length."	, OPTION, "",	'L' },
     { "Match tracks using ONLY the track title."	, OPTION, "",	'T' },
     { "Match track names using the filename, disregarding metadata."	, OPTION, "",	'F' },
     { "\nMade by Silenceman (eestsoftware@gmail.com)", HEADING	, "NOCOL", 0 },
     { "Github: https://github.com/eestsoftware/stagger", HEADING	, "NOCOL", 0},
-    {0, 0, 0, 0},\
+    { "\nstagger v" STAGGER_VERSION, HEADING	, "NOCOL", 0},
+    {0, 0, 0, 0},
 };
 
 void get_files_in_directory(char *dir_name) {
@@ -444,8 +451,9 @@ void get_artist_album_from_metadata(char **artist, char**album) {
 }
 
 int parse_args(int argc, char **argv, char **artist, char **album, char **custom_id) {
+    track_count = -1;
     char opt;
-    while ((opt = getopt_long(argc, argv, "hgsLTFvqrlOa:A:i:o:c:", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "hgsLTFvqrlOa:A:i:t:o:c:", long_options, NULL)) != -1) {
 	switch(opt) {
 	case 'v':
 	    verbose = true;
@@ -479,6 +487,12 @@ int parse_args(int argc, char **argv, char **artist, char **album, char **custom
 	  break;
 	case 'i':
 	  *custom_id = optarg;
+	  break;
+	case 't':
+	  track_count = atoi(optarg);
+	  if (track_count <= 0) {
+	      printf("Track count override must be more than zero. Ignoring.\n");
+	  }
 	  break;
 	case 'c':
 	  custom_album_cover_file = optarg;

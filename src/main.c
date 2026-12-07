@@ -9,7 +9,6 @@
 #include "../include/cli.h"
 
 //todo add chromaprint for acoustid maybe later
-//todo add returning to album select from tracklist
 
 void get_album_from_search(char** artist, char**album) {
     get_artist_album_from_metadata(artist, album);
@@ -39,6 +38,8 @@ int main(int argc, char **argv) {
 	printf("Got no files!\n");
 	return 1;
     }
+    if (track_count <= 0)
+	track_count = files.size;
 
     if (list_tags) {
 	for (size_t i = 0; i < files.size; ++i) {

@@ -12,6 +12,8 @@
 cJSON *album_json = NULL;
 cJSON *releases_json = NULL;
 
+ReleaseOrderInfo releases_order[5];
+
 int get_json_property_int(cJSON *json, char* prop_name) {
   const cJSON *prop = cJSON_GetObjectItemCaseSensitive(json, prop_name);
   if (!cJSON_IsNumber(prop))
@@ -101,21 +103,10 @@ int get_tags_from_release(int release_num) {
     if (!cJSON_IsArray(releases))
       return 1;
     char *release_id = NULL;
-    cJSON *release = NULL;
-    int idx = 0;
+    int idx = releases_order[release_num - 1].idx;
 
-    cJSON_ArrayForEach(release, releases) {
-      cJSON *medias = cJSON_GetObjectItemCaseSensitive(release, "media");
-      size_t discs = cJSON_GetArraySize(medias);
-      if (!cJSON_IsArray(medias) || discs < 1) {
-	continue;
-      }
-      ++idx;
-      if (idx == release_num) {
-	release_id = get_json_property_string(release, "id");
-	break;
-      }
-    }
+    cJSON *release = cJSON_GetArrayItem(releases, idx);
+    release_id = get_json_property_string(release, "id");
 
     if (release_id == NULL) {
       printf("Couldn't get ID.\n");
@@ -184,9 +175,11 @@ void print_releases() {
       return;
     size_t amt = 1;
     cJSON *releases = cJSON_GetObjectItemCaseSensitive(releases_json, "releases");
-    cJSON *release = NULL;
 
-    cJSON_ArrayForEach(release, releases) {
+    for (int i = 0; i < 5; ++i ) {
+      if (releases_order[i].idx < 0)
+	continue;
+      cJSON *release = cJSON_GetArrayItem(releases, releases_order[i].idx);
       cJSON *title = cJSON_GetObjectItemCaseSensitive(release, "title");
       cJSON *medias = cJSON_GetObjectItemCaseSensitive(release, "media");
       size_t discs = cJSON_GetArraySize(medias);
@@ -244,6 +237,71 @@ int parse_releases_json(Memory *chunk) {
     }
     cJSON *releases = cJSON_GetObjectItemCaseSensitive(releases_json, "releases");
     bool got_a_release = cJSON_GetArraySize(releases) > 0;
+    if (got_a_release) {
+      cJSON *release = NULL;
+
+      for (int i = 0; i < 5; ++i) { 
+	releases_order[i].difference = -1;
+	releases_order[i].idx = -1;
+      }
+
+      size_t idx = 0;
+
+      cJSON_ArrayForEach(release, releases) {
+	cJSON *medias = cJSON_GetObjectItemCaseSensitive(release, "media");
+	size_t discs = cJSON_GetArraySize(medias);
+
+	if (!cJSON_IsArray(medias) || discs < 1) {
+	  ++idx;
+	  continue;
+	}
+
+	int total_tracks = 0;
+	if (discs > 1) {
+	  cJSON *media = NULL;
+	  cJSON_ArrayForEach(media, medias) {
+	    total_tracks += get_json_property_int(media, "track-count");
+	  }
+	} else {
+	  total_tracks = get_json_property_int(cJSON_GetArrayItem(medias, 0), "track-count");
+	}
+
+	int difference = total_tracks - track_count;
+	difference += 100 - get_json_property_int(release, "score");
+	if (difference < 0) difference *= -1;
+	for (int j = 0; j < 5; ++j) {
+	  if (releases_order[j].difference < 0) {
+	    releases_order[j].difference = difference;
+	    releases_order[j].idx = idx;
+	    break;
+	  } else if (releases_order[j].difference > difference) {
+	    for (int k = 4; k > j; --k) {
+	      releases_order[k].difference = releases_order[k - 1].difference;
+	      releases_order[k].idx = releases_order[k - 1].idx;
+	    }
+	    releases_order[j].difference = difference;
+	    releases_order[j].idx = idx;
+	    break;
+	  }
+
+	}
+	++idx;
+      }
+      printf("Difference sort:\n");
+      for (int i = 0; i < 5; ++i)
+	printf("diff: %d; idx: %d\n", releases_order[i].difference, releases_order[i].idx);
+      printf("\n");
+
+      bool has_idx = false;
+      for (int i = 0; i < 5; ++i) {
+	if (releases_order[i].idx >= 0) { 
+	  has_idx = true;
+	  break;
+	}
+      }
+      got_a_release = has_idx;
+    }
+
     if (got_a_release && !quiet)
       print_releases();
     return !got_a_release;
@@ -359,8 +417,7 @@ int tag_files_offline() {
 
     if (!taglib_file_save(file))
       fprintf(stderr, "Could not save changes\n");
-    if (verbose)
-      printf("Saved changes to %s!\n", files.items[i].filename);
+    printf(COLOR_GREEN "Saved changes to" COLOR_YELLOW" %s" COLOR_GREEN"!" COLOR_RESET" \n", files.items[i].filename);
   }
   if (got_album_cover == 0) {
     free(data);
@@ -542,13 +599,20 @@ int tag_files() {
     }
 
     for (size_t i = 0;i < files.size; ++i) {
+      if (verbose)
+	printf(COLOR_YELLOW "[%ld/%ld] Started for %s" COLOR_RESET" \n", i + 1, files.size, files.items[i].filename);
       cJSON *match_track = files.items[i].track;
-      TagLib_File *file = files.items[i].file;
-      if (match_track == NULL)
+      if (match_track == NULL) {
+	if (verbose)
+	  printf("  No match so it is skipped\n");
 	continue;
+      }
+      TagLib_File *file = files.items[i].file;
+      if (verbose)
+	printf("  Got file\n");
+
 
       taglib_property_set(file, "title", get_json_property_string(match_track, "title"));
-
       taglib_property_set(file, "album", album_title);
 
       char all_artists[256];
@@ -591,6 +655,9 @@ int tag_files() {
 
       taglib_property_set(file, "_length", length_str);
 
+      taglib_property_set(file, "totaltracks", total);
+      taglib_property_set(file, "totaldiscs", total_discs);
+
       char *release_date = get_json_property_string(recording, "first-release-date");
       taglib_property_set(file, "date", release_date);
       taglib_property_set(file, "originaldate", release_date);
@@ -609,8 +676,6 @@ int tag_files() {
 
       taglib_property_set(file, "genre", genre);
       taglib_property_set(file, "media", media_format);
-      taglib_property_set(file, "totaltracks", total);
-      taglib_property_set(file, "totaldiscs", total_discs);
 
       taglib_property_set(file, "catalognumber", catalog_number);
       taglib_property_set(file, "label", label_name);
@@ -621,7 +686,7 @@ int tag_files() {
 	TAGLIB_COMPLEX_PROPERTY_PICTURE(props, data, size, "Written by TagLib",
 					"image/jpeg", "Front Cover");
 	taglib_complex_property_set(file, "PICTURE", props);
-      }
+      } 
 
       if (override_tags.items != NULL) {
 	for (size_t i = 0; i < override_tags.size; i += 2) {
@@ -629,17 +694,18 @@ int tag_files() {
 	}
       }
 
+      printf("  Saving file...\n");
 
       if (!taglib_file_save(file))
-	fprintf(stderr, "Could not save changes\n");
-      if (verbose)
-	printf("Saved changes to %s!\n", files.items[i].filename);
+	fprintf(stderr, COLOR_RED "[%ld/%ld] Could not save changes to" COLOR_YELLOW" %s" COLOR_RED"!\n" COLOR_RESET, i + 1, files.size, files.items[i].filename);
+      else
+	printf(COLOR_GREEN "[%ld/%ld] Saved changes to" COLOR_YELLOW" %s" COLOR_GREEN"!" COLOR_RESET" \n", i + 1, files.size, files.items[i].filename);
     }
     if (got_album_cover == 0) {
       free(data);
       fclose(fh);
     }
 
-    printf("Saved changes!\n");
+    printf("Saved all changes!\n");
     return 0;
 }

@@ -8,6 +8,13 @@
 extern cJSON *album_json;
 extern cJSON *releases_json;
 
+typedef struct ReleaseOrderInfo {
+    int difference;
+    int idx;
+} ReleaseOrderInfo;
+
+extern ReleaseOrderInfo releases_order[5];
+
 int get_json_property_int(cJSON *json, char* prop_name);
 char* get_json_property_string(cJSON *json, char* prop_name);
 
