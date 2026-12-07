@@ -608,9 +608,9 @@ int tag_files() {
 	continue;
       }
       TagLib_File *file = files.items[i].file;
+
       if (verbose)
 	printf("  Got file\n");
-
 
       taglib_property_set(file, "title", get_json_property_string(match_track, "title"));
       taglib_property_set(file, "album", album_title);
@@ -694,7 +694,8 @@ int tag_files() {
 	}
       }
 
-      printf("  Saving file...\n");
+      if (verbose)
+	printf("  Saving file...\n");
 
       if (!taglib_file_save(file))
 	fprintf(stderr, COLOR_RED "[%ld/%ld] Could not save changes to" COLOR_YELLOW" %s" COLOR_RED"!\n" COLOR_RESET, i + 1, files.size, files.items[i].filename);
