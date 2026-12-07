@@ -45,6 +45,8 @@ Options:
                                         file metadata.
    -i, --id_override <ID>               Set MusicBrainz release ID to search for, skipping search
                                         by artist and album.
+   -t, --track_override <TRACK-COUNT>   Set total track count of the album, instead of relying on
+                                        file amount. (this is used for sorting release output)
  Tag Editing:
    -l, --list_tags                      List all tags in specified files metadata and exit.
    -o, --override_tags <TAG=VALUE;...>  Add manually specified tag override to each file when saving.
