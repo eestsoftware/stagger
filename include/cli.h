@@ -4,7 +4,7 @@
 #include <cjson/cJSON.h>
 #include "tag_c.h"
 
-#define STAGGER_VERSION "0.2.0"
+#define STAGGER_VERSION "0.2.1"
 
 #define COLOR_RED	"\x1b[31m"
 #define COLOR_GREEN	"\x1b[32m"

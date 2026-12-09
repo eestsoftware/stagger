@@ -287,10 +287,12 @@ int parse_releases_json(Memory *chunk) {
 	}
 	++idx;
       }
-      printf("Difference sort:\n");
-      for (int i = 0; i < 5; ++i)
-	printf("diff: %d; idx: %d\n", releases_order[i].difference, releases_order[i].idx);
-      printf("\n");
+      if (verbose) {
+	printf("Difference sort:\n");
+	for (int i = 0; i < 5; ++i)
+	  printf("diff: %d; idx: %d\n", releases_order[i].difference, releases_order[i].idx);
+	printf("\n");
+      }
 
       bool has_idx = false;
       for (int i = 0; i < 5; ++i) {
@@ -487,7 +489,7 @@ int tag_files() {
 	      int len_max = track_length > file_length ? track_length : file_length;
 	      float length_percent = (float)(len_max - diff) / (float)len_max;
 	      if (verbose)
-	      printf("Diff comes out to %ld, at %f%%\n", diff, length_percent);
+		printf("Diff comes out to %ld, at %f%%\n", diff, length_percent);
 
 	      float title_percent = 0;
 	      if (strcmp(title_str, track_file) == 0)
